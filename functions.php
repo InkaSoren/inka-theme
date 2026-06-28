@@ -196,7 +196,7 @@ function inka_render_settings_page() {
                             value="<?php echo esc_attr( get_option( 'inka_github_token', '' ) ); ?>"
                         />
                         <p class="description">
-                            <?php esc_html_e( 'Personal access token med adgang til det private inka-theme-repo. Bruges til at tjekke og hente temaopdateringer fra GitHub. Kan i stedet defineres som konstanten INKA_GITHUB_TOKEN i wp-config.php, hvilket har forrang over dette felt.', 'inka-theme' ); ?>
+                            <?php esc_html_e( 'Valgfrit. inka-theme-repoet er offentligt, så opdateringstjek virker uden token. Udfyld kun dette felt hvis repoet senere gøres privat, eller hvis GitHub\'s rate limit for uautentificerede kald (60/time) bliver et problem. Kan i stedet defineres som konstanten INKA_GITHUB_TOKEN i wp-config.php, hvilket har forrang over dette felt.', 'inka-theme' ); ?>
                         </p>
                     </td>
                 </tr>
@@ -210,10 +210,15 @@ function inka_render_settings_page() {
 
 /* ==========================================================================
    5. Automatisk opdateringstjek mod GitHub
-   Temaet ligger i et privat repo (github.com/InkaSoren/inka-theme).
+   Temaet ligger i et offentligt repo (github.com/InkaSoren/inka-theme).
    Plugin Update Checker (inc/plugin-update-checker/) tjekker repo'et og
    tilbyder opdatering via WordPress' indbyggede "Udseende → Temaer"-UI,
    når style.css' Version-nummer bliver bumpet og en ny tag pushes.
+   Da repo'et er offentligt, kræves intet token — tjekket virker uautentificeret
+   lige efter installation. Token (wp-config.php eller feltet i Inka
+   Indstillinger) er kun relevant hvis repo'et senere gøres privat igen,
+   eller hvis GitHub's rate limit for uautentificerede kald (60/time pr. IP)
+   bliver et problem (autentificeret: 5000/time).
    ========================================================================== */
 
 require_once get_stylesheet_directory() . '/inc/plugin-update-checker/plugin-update-checker.php';
