@@ -1,0 +1,36 @@
+name: Opret tag ved ny version
+
+# Når main får en ny commit, læses Version fra style.css.
+# Findes tagget v<Version> ikke i forvejen, oprettes det på den commit.
+# Det er tagget, der får WordPress-sites til at tilbyde opdateringen.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Opret tag, hvis versionen er ny
+        run: |
+          version=$(sed -n 's/^Version:[[:space:]]*\([0-9][0-9A-Za-z.-]*\)[[:space:]]*$/\1/p' style.css | head -n 1)
+          if [ -z "$version" ]; then
+            echo "::error::Kunne ikke læse Version fra style.css"
+            exit 1
+          fi
+
+          tag="v$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "Tagget $tag findes allerede - intet at gøre."
+            exit 0
+          fi
+
+          git tag "$tag"
+          git push origin "$tag"
+          echo "Oprettede tagget $tag på $GITHUB_SHA"
