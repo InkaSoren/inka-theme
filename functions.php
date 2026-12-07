@@ -133,25 +133,21 @@ add_action( 'after_setup_theme', 'inka_execute_custom_code', 99 );
    3. Skjul andre temaer i WordPress admin
    ========================================================================== */
 
-function inka_hide_other_themes( $themes ) {
-    // Kun på themes.php — undgå at forstyrre Elementors AJAX og REST-kald
-    global $pagenow;
-    if ( ! is_admin() || $pagenow !== 'themes.php' ) {
-        return $themes;
-    }
+function inka_hide_other_themes( $prepared_themes ) {
+    $current = get_stylesheet();
+    $parent  = get_template();
 
-    $current = get_option( 'stylesheet' );
-    $parent  = get_option( 'template' );
-
-    foreach ( $themes as $slug => $theme ) {
+    foreach ( $prepared_themes as $slug => $theme ) {
         if ( $slug !== $current && $slug !== $parent ) {
-            unset( $themes[ $slug ] );
+            unset( $prepared_themes[ $slug ] );
         }
     }
 
-    return $themes;
+    return $prepared_themes;
 }
-add_filter( 'wp_get_themes', 'inka_hide_other_themes' );
+// Filteret bruges kun til temaoversigten (Udseende → Temaer og Customizer),
+// så Elementors AJAX- og REST-kald påvirkes ikke.
+add_filter( 'wp_prepare_themes_for_js', 'inka_hide_other_themes' );
 
 
 /* ==========================================================================
