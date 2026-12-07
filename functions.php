@@ -47,16 +47,70 @@ add_action( 'wp_enqueue_scripts', 'inka_enqueue_assets' );
    Kodes gemmes via indstillingssiden og overlever temaopdateringer.
    ========================================================================== */
 
-function inka_execute_custom_code() {
-    $code = get_option( 'inka_custom_code', '' );
+/**
+ * Er kodekørslen slået fra?
+ * Manuelt: define( 'INKA_DISABLE_CUSTOM_CODE', true ); i wp-config.php.
+ * Automatisk: efter en fejl i koden, indtil den gemmes igen.
+ */
+function inka_custom_code_is_disabled() {
+    if ( defined( 'INKA_DISABLE_CUSTOM_CODE' ) && INKA_DISABLE_CUSTOM_CODE ) {
+        return true;
+    }
+    return (bool) get_option( 'inka_custom_code_disabled', false );
+}
 
-    if ( empty( trim( $code ) ) ) {
+// Fjern eventuelle <?php-tags så eval() ikke fejler
+function inka_strip_php_tags( $code ) {
+    $code = preg_replace( '/^\s*<\?php\s*/i', '', (string) $code );
+    $code = preg_replace( '/\?>\s*$/', '', $code );
+    return $code;
+}
+
+// Gem fejlen og slå koden fra, indtil den er rettet og gemt igen
+function inka_disable_custom_code( $message, $line ) {
+    update_option( 'inka_custom_code_error', sprintf( '%s (linje %d)', $message, $line ), false );
+    update_option( 'inka_custom_code_disabled', 1 );
+}
+
+/**
+ * Nødbremse: fanger fatale fejl fra den brugerdefinerede kode, som try/catch
+ * ikke kan fange — også fejl i hooks, koden har registreret, og som først
+ * fejler senere i requesten.
+ */
+function inka_custom_code_shutdown_handler() {
+    $error = error_get_last();
+    if ( ! $error ) {
         return;
     }
 
-    // Fjern eventuelle <?php-tags så eval() ikke fejler
-    $code = preg_replace( '/^\s*<\?php\s*/i', '', $code );
-    $code = preg_replace( '/\?>\s*$/', '', $code );
+    $fatal_types = E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR;
+    if ( ! ( $error['type'] & $fatal_types ) ) {
+        return;
+    }
+
+    // Kun fejl fra eval() i denne fil — ikke fra andre plugins, der bruger eval()
+    $pattern = '/' . preg_quote( __FILE__, '/' ) . '\\(\\d+\\) : eval\\(\\)\'d code/';
+    if ( ! preg_match( $pattern, $error['file'] . "\n" . $error['message'] ) ) {
+        return;
+    }
+
+    // Kun første linje — resten er stack trace
+    $message = strtok( $error['message'], "\n" );
+    inka_disable_custom_code( $message, $error['line'] );
+}
+
+function inka_execute_custom_code() {
+    if ( inka_custom_code_is_disabled() ) {
+        return;
+    }
+
+    $code = inka_strip_php_tags( get_option( 'inka_custom_code', '' ) );
+
+    if ( '' === trim( $code ) ) {
+        return;
+    }
+
+    register_shutdown_function( 'inka_custom_code_shutdown_handler' );
 
     ob_start();
     try {
@@ -64,6 +118,7 @@ function inka_execute_custom_code() {
         eval( $code );
     } catch ( \Throwable $e ) {
         ob_end_clean();
+        inka_disable_custom_code( $e->getMessage(), $e->getLine() );
         if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
             error_log( 'Inka custom code error: ' . $e->getMessage() );
         }
@@ -103,6 +158,63 @@ add_filter( 'wp_get_themes', 'inka_hide_other_themes' );
    4. Admin-indstillingsside
    ========================================================================== */
 
+/**
+ * Syntakstjek ved gem. Ved syntaksfejl beholdes den gamle kode.
+ * Et vellykket gem slår koden til igen efter en tidligere fejl.
+ */
+function inka_sanitize_custom_code( $input ) {
+    // WordPress kan kalde sanitize-callbacket to gange i samme request
+    static $reported = false;
+
+    $input = (string) $input;
+
+    try {
+        token_get_all( '<?php ' . inka_strip_php_tags( $input ), TOKEN_PARSE );
+    } catch ( \Throwable $e ) {
+        if ( ! $reported ) {
+            $reported = true;
+            add_settings_error(
+                'inka_custom_code',
+                'inka_custom_code_syntax',
+                sprintf(
+                    /* translators: 1: fejlbesked, 2: linjenummer */
+                    __( 'Koden blev ikke gemt på grund af en syntaksfejl: %1$s (linje %2$d).', 'inka-theme' ),
+                    $e->getMessage(),
+                    $e->getLine()
+                )
+            );
+        }
+        return get_option( 'inka_custom_code', '' );
+    }
+
+    delete_option( 'inka_custom_code_error' );
+    delete_option( 'inka_custom_code_disabled' );
+
+    return $input;
+}
+
+// Vis en advarsel i admin, når koden er slået fra
+function inka_custom_code_admin_notice() {
+    if ( ! current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    if ( defined( 'INKA_DISABLE_CUSTOM_CODE' ) && INKA_DISABLE_CUSTOM_CODE ) {
+        $message = __( 'Inka: Brugerdefineret PHP-kode er slået fra med INKA_DISABLE_CUSTOM_CODE i wp-config.php.', 'inka-theme' );
+    } elseif ( get_option( 'inka_custom_code_disabled', false ) ) {
+        $message = sprintf(
+            /* translators: %s: fejlbesked */
+            __( 'Inka: Brugerdefineret PHP-kode er slået fra på grund af en fejl: %s. Ret koden under Udseende → Inka Indstillinger og gem for at slå den til igen.', 'inka-theme' ),
+            get_option( 'inka_custom_code_error', '' )
+        );
+    } else {
+        return;
+    }
+
+    printf( '<div class="notice notice-error"><p>%s</p></div>', esc_html( $message ) );
+}
+add_action( 'admin_notices', 'inka_custom_code_admin_notice' );
+
 // Registrér indstillinger
 function inka_register_settings() {
     register_setting(
@@ -110,10 +222,9 @@ function inka_register_settings() {
         'inka_custom_code',
         array(
             'type'              => 'string',
-            // Ingen sanitering af kode — kun administratorer har adgang
-            'sanitize_callback' => function( $input ) {
-                return $input;
-            },
+            // Ingen sanitering af kode — kun administratorer har adgang.
+            // Syntaksen tjekkes dog, før koden gemmes.
+            'sanitize_callback' => 'inka_sanitize_custom_code',
             'default'           => '',
         )
     );
@@ -154,6 +265,7 @@ function inka_render_settings_page() {
     ?>
     <div class="wrap">
         <h1><?php esc_html_e( 'Inka Indstillinger', 'inka-theme' ); ?></h1>
+        <?php settings_errors(); ?>
         <form method="post" action="options.php">
             <?php settings_fields( 'inka_settings_group' ); ?>
             <table class="form-table" role="presentation">
