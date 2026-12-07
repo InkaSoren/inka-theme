@@ -1,15 +1,11 @@
 /* ==========================================================================
    Inka Theme – main.css
-   Tilføj dine egne styles her. style.css håndterer reset og base.
+   Tilføj dine egne styles her. Reset og base kommer fra Hello Elementor.
    ========================================================================== */
 
 
 /* Navigation
    ========================================================================== */
-
-.site-header {
-    /* Tilpas header-styling her */
-}
 
 .main-navigation ul {
     display: flex;

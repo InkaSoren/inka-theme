@@ -227,6 +227,25 @@ function inka_register_settings() {
 }
 add_action( 'admin_init', 'inka_register_settings' );
 
+/**
+ * Tokenet skrives aldrig ud i HTML'en. Et tomt felt beholder derfor det gemte
+ * token; det fjernes kun via afkrydsningsfeltet "Fjern det gemte token".
+ */
+function inka_sanitize_github_token( $input ) {
+    // phpcs:ignore WordPress.Security.NonceVerification.Missing -- options.php har tjekket nonce
+    if ( ! empty( $_POST['inka_github_token_remove'] ) ) {
+        return '';
+    }
+
+    $input = sanitize_text_field( (string) $input );
+
+    if ( '' === $input ) {
+        return get_option( 'inka_github_token', '' );
+    }
+
+    return $input;
+}
+
 // Registrér GitHub-token til opdateringstjek af privat repo
 function inka_register_github_token_setting() {
     register_setting(
@@ -234,7 +253,7 @@ function inka_register_github_token_setting() {
         'inka_github_token',
         array(
             'type'              => 'string',
-            'sanitize_callback' => 'sanitize_text_field',
+            'sanitize_callback' => 'inka_sanitize_github_token',
             'default'           => '',
         )
     );
@@ -258,6 +277,8 @@ function inka_render_settings_page() {
     if ( ! current_user_can( 'manage_options' ) ) {
         return;
     }
+
+    $has_token = '' !== (string) get_option( 'inka_github_token', '' );
     ?>
     <div class="wrap">
         <h1><?php esc_html_e( 'Inka Indstillinger', 'inka-theme' ); ?></h1>
@@ -279,9 +300,7 @@ function inka_render_settings_page() {
                             cols="80"
                             class="large-text code"
                             spellcheck="false"
-                            placeholder="// Skriv PHP-kode her uden <?php ?>
-// Eksempel:
-// add_action( 'init', function() { ... } );"
+                            placeholder="<?php echo esc_attr( "// Skriv PHP-kode her uden <?php ?>\n// Eksempel:\n// add_action( 'init', function() { ... } );" ); ?>"
                         ><?php echo esc_textarea( get_option( 'inka_custom_code', '' ) ); ?></textarea>
                         <p class="description">
                             <?php esc_html_e( 'PHP-kode uden <?php ?>-tags. Gemmes i databasen og overskrives ikke ved temaopdateringer.', 'inka-theme' ); ?>
@@ -300,9 +319,18 @@ function inka_render_settings_page() {
                             id="inka_github_token"
                             name="inka_github_token"
                             class="regular-text code"
-                            autocomplete="off"
-                            value="<?php echo esc_attr( get_option( 'inka_github_token', '' ) ); ?>"
+                            autocomplete="new-password"
+                            value=""
+                            placeholder="<?php echo esc_attr( $has_token ? __( 'Et token er gemt – skriv et nyt for at erstatte det', 'inka-theme' ) : '' ); ?>"
                         />
+                        <?php if ( $has_token ) : ?>
+                            <p>
+                                <label>
+                                    <input type="checkbox" name="inka_github_token_remove" value="1" />
+                                    <?php esc_html_e( 'Fjern det gemte token', 'inka-theme' ); ?>
+                                </label>
+                            </p>
+                        <?php endif; ?>
                         <p class="description">
                             <?php esc_html_e( 'Valgfrit. inka-theme-repoet er offentligt, så opdateringstjek virker uden token. Udfyld kun dette felt hvis repoet senere gøres privat, eller hvis GitHub\'s rate limit for uautentificerede kald (60/time) bliver et problem. Kan i stedet defineres som konstanten INKA_GITHUB_TOKEN i wp-config.php, hvilket har forrang over dette felt.', 'inka-theme' ); ?>
                         </p>
