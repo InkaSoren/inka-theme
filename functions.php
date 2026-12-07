@@ -14,20 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) {
    ========================================================================== */
 
 function inka_enqueue_assets() {
-    $parent_theme = wp_get_theme()->parent();
-    if ( $parent_theme ) {
-        wp_enqueue_style(
-            'hello-parent',
-            get_template_directory_uri() . '/style.css',
-            array(),
-            $parent_theme->get( 'Version' )
-        );
-    }
-
+    // Hello Elementor indlæser selv sine styles (reset.css, theme.css m.fl.).
+    // Forældretemaets style.css indeholder kun tema-headeren og indlæses ikke.
     wp_enqueue_style(
         'inka-style',
         get_stylesheet_directory_uri() . '/assets/css/main.css',
-        array( 'hello-parent' ),
+        array(),
         wp_get_theme()->get( 'Version' )
     );
 
@@ -39,7 +31,8 @@ function inka_enqueue_assets() {
         array( 'strategy' => 'defer', 'in_footer' => true )
     );
 }
-add_action( 'wp_enqueue_scripts', 'inka_enqueue_assets' );
+// Prioritet 20: efter Hello Elementors styles, så main.css kan overstyre dem
+add_action( 'wp_enqueue_scripts', 'inka_enqueue_assets', 20 );
 
 
 /* ==========================================================================
